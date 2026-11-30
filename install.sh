@@ -130,6 +130,8 @@ begin 1 'Check platform'
 case "$(uname -s)" in
     Darwin)
         platform=macos
+        # The system tar, as the updater uses: a GNU tar earlier on PATH cannot read the XZ dev archives.
+        tar=/usr/bin/tar
         case "$(uname -m)" in
             arm64) arch=arm64 about='macOS · Apple Silicon' ;;
             x86_64) arch=x86_64 about='macOS · Intel' ;;
@@ -138,6 +140,7 @@ case "$(uname -s)" in
         ;;
     Linux)
         platform=linux
+        tar=tar
         case "$(uname -m)" in
             x86_64|amd64) arch=x86_64 ;;
             aarch64|arm64) arch=aarch64 ;;
@@ -169,8 +172,8 @@ else
     actual=$(shasum -a 256 "$work/archive")
 fi
 [ "${actual%% *}" = "$digest" ] || fail 'The Karma Yoga CLI download failed its checksum check. Run the installer again. If it happens again, contact hello@karmayogaapp.com.'
-[ "$(tar -tzf "$work/archive" 2>/dev/null)" = karma ] || fail 'The Karma Yoga CLI release archive is invalid.'
-tar -xzf "$work/archive" -C "$work" 2>/dev/null || fail 'Could not extract Karma Yoga CLI.'
+[ "$("$tar" -tzf "$work/archive" 2>/dev/null)" = karma ] || fail 'The Karma Yoga CLI release archive is invalid.'
+"$tar" -xzf "$work/archive" -C "$work" 2>/dev/null || fail 'Could not extract Karma Yoga CLI.'
 [ -f "$work/karma" ] && [ ! -L "$work/karma" ] || fail 'The Karma Yoga CLI release binary is invalid.'
 tick ''
 shown=$dest
