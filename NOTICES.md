@@ -5,7 +5,7 @@ scripts/notices.py writes this file.
 
 kmux is a modified version of tmux 3.8: Karma Yoga changed it, so every kmux file below is part of a changed tmux.
 
-Applies to: kmux e3e2d58e9505 (tmux 3.8 with changes)
+Applies to: kmux 73081851551b (tmux 3.8 with changes)
 
 ~~~~~~~~text
 Copyright (c) Various Authors
