@@ -1,5 +1,327 @@
 # Changelog
 
+## 0.5.2
+
+### Compatibility:
+
+- Karma 0.5.2 supports Antigravity agents alongside Cursor, Claude Code, Codex and Pi.
+  (karm-yn64, karm-bu1d, karm-ss75)
+
+### Messages and prompts:
+
+- Karma confirms more tells, messages sent with `karma crew tell`, when Claude Code starts or
+  queues them, even when saved delivery records are busy or out of date. Karma also confirms
+  more tells Pi queues. (karm-4qvl, karm-mxya, karm-69gs, karm-279g, karm-2368)
+- When Karma recognises a tell held by Codex during startup, it warns against resending it
+  and skips automatic recovery while Codex finishes starting. Check the conversation before
+  resending, even if history says failed. (karm-967b, karm-d9ms)
+- `karma agent interrupt` can resubmit an unsent tell even while another Karma operation is
+  running. (karm-6acg)
+- Karma combines several waiting plain notices to the same agent into one message. A notice
+  refused before it was entered still needs to be sent, even if Karma later delivers a notice
+  with identical text. The saved delivery records track those attempts separately.
+  (karm-fkte, karm-zyng)
+- Karma skips a stuck prompt reminder while an earlier notice is waiting. It reports a sign-in
+  screen once. (karm-vck9)
+- Permission notices show the request itself, including the available text of a command.
+  (karm-ofmv)
+- The Mac app keeps a possibly sent message out of the message box so it is harder to send it
+  twice. (karm-10ne)
+
+### Sessions and agents:
+
+- A manager can see and answer a stuck prompt from the manager of a session it owns. Karma
+  records the creating session as owner. (karm-tem9, karm-8wk6)
+- `karma ls` shows sessions while they start, and interrupted busy sessions get a restore
+  notice. (karm-9e6m, karm-dsui)
+- On restore, Karma recognises agents that started once their input wait ends and reports
+  failures per agent, even when one agent's status is unreadable. (karm-p101, karm-9z1z)
+- Karma saves the agent's conversation before stopping a session. Restart or reactivation can leave an agent stopped if Karma cannot recover its previous conversation. If the manager cannot come back, start a separate session to keep working. (karm-ph3r)
+- An update that restarts the runtime saves conversation IDs from live panes before stopping them. In 0.5.1, an update could miss an ID that the pane knew before Karma saved it. (karm-y6pm)
+- Commands that need the live session, such as `karma restart` and `karma crew tell`, wait up to
+  a limit during an update. `karma ls` and `karma crew status` can run during that time.
+  Claude Code tells queued during the update can show as delivered. (karm-6u0o)
+- After an update, the browser service and a foreground `karma social serve` can reload once
+  idle. On upgrade from 0.5.1, the next browser command can replace the old service once idle.
+  A manually launched 0.5.1 `karma social serve` exits once idle and needs one manual relaunch.
+  (karm-2bh9)
+- `karma update --dev` updates the command-line app without installing a new Mac app. (karm-qgyi)
+- After a forced restart or model switch, Karma warns that detached commands may still be
+  running. (karm-e5kz)
+- If a saved model is no longer offered, Karma can wake the agent on the tool's default and tell
+  the manager when a message wakes it on the replacement. (karm-wv1g)
+- Karma selects the newest Sol when no model is set in Karma or in your personal Codex
+  settings. This can override a trusted project's Codex model. (karm-bm35, karm-na0w)
+- Karma retries opening the Codex goal picker after a restart so a paused goal can resume.
+  (karm-cfn7)
+- Agents stopped by a usage limit can continue when it resets, with a grouped report to the
+  manager. (karm-o6p4)
+- Pi shortens the conversation to make room at Karma's configured limits for agents and
+  managers. It picks up changes to those settings while running. (karm-s4h2)
+- Detached Claude Code agents refresh AWS sign-in without opening a browser. (karm-2gg0)
+- Claude Code agents receive launch rules denying reads of Karma's secrets store and key.
+  (karm-xh8l)
+- `karma agent see` preserves command output rows, interruption lines and banners and hides the
+  empty input placeholder. (karm-58ao)
+- By default, `karma agents` and `karma ls` show the error status in the table.
+  Add `--verbose` to show available reasons below it. (karm-ynxq)
+- `karma feedback --help` points to `karma feedback --all` or `karma feedback show N` for replies.
+  The update notice can list fixes to try. `karma feedback send --help` explains what is sent in
+  a first report, a follow-up note, a closure or a reopening. (karm-lh74)
+
+### Usage:
+
+- The default `karma usage` report outside a session starts with tool and account information.
+  Session reports list their agents, and naming an agent shows its own usage. (karm-dnff,
+  karm-ug1m, karm-vxji)
+- The spending summary outside a session and its session table show costs for Today, This month
+  and Last 30 days. The table defaults to the five highest spending sessions this month and
+  shows a total for all sessions. Where available, the report shows when the usage allowance
+  resets and when it may run out. (karm-nwia)
+- You can name several agents and set a time range with `--since` and `--until`. Both accept
+  dates and times, `90m` for 90 minutes, and `today` or `month`. Use `--since today` or `--since month`
+  for the current day or month. The default window is the last 24 hours. (karm-c5ps)
+- `karma usage` removes `--day`, `--week`, `--month` and `--year` and retires the
+  `usage.limit` and `usage.period` settings. (karm-dnff)
+- From a terminal outside Karma, run `karma usage --all` to list active and archived sessions.
+  It replaces `--all-sessions`. Old scripts that use `--all` for a session, a named agent or
+  an agent's own lifetime usage now fail. Use `--since` with the start date for those reports.
+  (karm-c5ps, karm-skbj)
+- Usage shows tokens and costs by model and makes the displayed totals add up to the shown cents.
+  Providers can report billed amounts directly. Karma also calculates costs from recorded
+  tokens at published rates and labels those costs as billed for metered APIs. List prices
+  are estimates, and unpriced entries have no available price. On Amazon Bedrock, Claude Code pricing
+  shows its surcharge, and Pi shows model prices and the correct price labels. (karm-ub9d,
+  karm-dq2t, karm-psj0, karm-z3x8, karm-5k3z)
+- Usage shows how old its data is and keeps the newest observed Claude Code usage allowance.
+  It can also show Codex credits and Pi's billing information. (karm-lkvi, karm-y8zm,
+  karm-ub9d, karm-cbfo)
+- Usage shows cached readings promptly and can update them in the background. It labels stale
+  readings and retries when an account changes during the read. (karm-cbfo, karm-idl6,
+  karm-ohbu, karm-mn90, karm-eoy6)
+- Usage picks up new transcript entries without recounting old ones. Use `--refresh` for fresh
+  usage allowances or `--recalculate` to rebuild usage from its sources. (karm-fsiy)
+
+### Linked machines:
+
+- `karma ls` and `karma agents` show machine names and live counts for linked Macs.
+  `karma link ls` shows each Mac's name, sessions and agents. It shows the Karma version at
+  100 columns or wider, or with `--details`. (karm-xajj, karm-78f1, karm-xsp9)
+- `karma ls --verbose` shows why an agent on a linked Mac is in error. (karm-qv6u)
+- `karma agents --verbose` shows why an agent is in error. (karm-ynxq)
+- By default, the terminal switcher and the Mac app hide sessions from linked Macs. Turn on
+  `link.terminal_linked_sessions` for the switcher or `link.desktop_linked_sessions` for the app.
+  (karm-xf9x, karm-sum4, karm-ie5v)
+- The most recently attached linked screen can take control of the session. Karma drops any
+  pending switch from the previous screen and closes the view when the saved session is gone.
+  (karm-44sx, karm-fet4, karm-4qga)
+- Keystrokes sent to an agent's terminal stay in order, and typing on the phone shows quicker
+  feedback as the remote screen catches up. (karm-29g8, karm-r2m1)
+- Links can switch between a direct connection and a relay. Phone links can use a relay when
+  a direct connection is unavailable. Linked Macs can return to a direct connection after
+  switching networks.
+  (karm-29g8, karm-3vxd, karm-d0pv, karm-u0pf, karm-nglf)
+- The linked terminal stays open during a connection switch, but input typed during the switch
+  can be lost before it reaches the other Mac. (karm-9vlc)
+- Web links reconnect after a Mac updates or tries the connection again. Linked Macs can
+  reconnect after a restart. (karm-3mjd, karm-3vxd)
+- Idle links use less bandwidth and send fewer updates, and the link service quiets down when
+  there are no peers or invitations. (karm-tg8b, karm-tv1z)
+
+### Call recording on macOS:
+
+- The bar shows off, on, or a steady recording indicator with elapsed time. It updates promptly
+  when toggled and shows the reason if turning audio on fails. (karm-v8cr, karm-zt12, karm-z0wy,
+  karm-3973, karm-sbps, karm-tryw)
+- The bar warns when the microphone or system audio drops. Verification reports capture loss and
+  silence for each track, and audio status checks for a live recorder before saying it is
+  recording. (karm-hbzd, karm-dg77, karm-h8iz)
+- A qualifying call can stay in one recording if its app releases the microphone for up to 30
+  seconds. The bar and status return to idle during that gap. (karm-gc31, karm-cgd7)
+- Recording defaults to the built-in microphone. You can opt into automatic selection. Karma can
+  recover from more device and format changes and retry a missing microphone while system audio
+  keeps recording. (karm-wwxg, karm-xzlt, karm-xk26, karm-xwdo, karm-wzfg, karm-jopu)
+- System audio is less likely to drop during heavy work. The recorder skips pieces of system
+  audio that arrive out of order so the rest of the call remains playable. (karm-6vxd,
+  karm-9wq7, karm-a1au, karm-h8iz)
+- The recorder can recover sound after an unexpected exit, preserve microphone timing, and keep
+  temporary microphone files for recovery when a capture fails. (karm-i85c, karm-wgx2, karm-csaw,
+  karm-pq1u, karm-woxp, karm-yl5h)
+- Short discarded recordings and temporary recording files stay out of the recording list and
+  do not count toward how many recordings Karma keeps. Cleanup preserves audio that still
+  needs recovery. (karm-5duq, karm-yl5h, karm-v9by, karm-f4y7)
+- The call detector can keep track of a real call through brief lookup failures and avoids
+  starting a phantom call while the old recorder finishes. (karm-dvjx, karm-nb4v, karm-97uz)
+- Updates reload the recorder once it is idle. Restarting it during a call is refused, and if a
+  call starts during restart the new recorder takes it. (karm-2b9j, karm-h153, karm-j06u)
+- Audio turns off after macOS confirms the recorder has stopped. A failure from a remote
+  terminal connection over SSH names that connection. (karm-lka6, karm-mms7)
+- Most audio commands require the audio plugin. `karma audio off` and `karma audio uninstall`
+  still run after it is disabled. Run `karma audio off` once calls are idle before uninstalling
+  the plugin. If the recorder is still loaded, `karma plugins uninstall audio` disables the
+  plugin and warns that the background recorder service could not be removed. (karm-zdar)
+- A bad transcription job no longer holds up the queue. Karma keeps the Mac awake through
+  finalization and transcription and observes the configured retry delays. (karm-lyqd,
+  karm-l9na, karm-6pxm, karm-zr67)
+- Meeting recordings no longer create automatic copies on the Desktop. (karm-lohe, karm-c7ex)
+- `karma audio doctor` finds the Homebrew copies of its tools when configured paths are missing, and
+  identifies tools that cannot run and missing microphone permission. macOS permission prompts
+  name Karma Yoga. (karm-sfel, karm-kphf)
+- Concurrent audio settings changes preserve each other's updates, and audio help now describes
+  dictation. (karm-ortm, karm-0tr6)
+
+### Antigravity:
+
+- Karma can import an existing Antigravity conversation and reopen it after a failed wake.
+  (karm-5x5o)
+- Antigravity uses managed agent settings while shell commands can use your usual home
+  settings. Karma requires Antigravity CLI 1.5.14 or newer. (karm-yn64)
+- New Antigravity agents get separate settings folders (their homes), even when their sessions
+  use the same working directory and terminal position. Resumed agents keep their saved settings
+  folders. If an older worker is stuck after sharing a home, create a replacement under a new
+  name. For an idle or failed worker, run `karma agent deactivate OLD`. If its screen still shows
+  a running turn, run `karma agent deactivate OLD --interrupt` to ask it to go idle before
+  parking. Karma can still refuse while the turn or background commands are running. The session
+  manager cannot be deactivated. (karm-tp1l)
+- If you rely on your personal Antigravity sign-in, run
+  `karma tools login antigravity` in a terminal before resuming agents. Managed agents share
+  this sign-in across updates and restarts. You can still use a separately configured API key.
+  (karm-22bz)
+- Auto mode can call the session's connected tools without asking each time. If a server
+  command points to an absolute path Karma cannot find, Karma warns that the tool may
+  be unavailable. (karm-nm5b, karm-5qrh)
+- Auto launch rules allow common Git commands and remote build commands where permitted,
+  including Git commands with `-C`, and respect saved Ask and Deny rules. (karm-888u,
+  karm-e26e, karm-g8er, karm-11v7, karm-k8oh, karm-x820)
+- Karma asks Antigravity agents in Auto mode to send their plain replies to the session manager
+  outside the terminal sandbox, because the sandbox blocks Karma's connection. (karm-tnks)
+- Busy tells that Antigravity accepts into its queue show as queued. History shows delivered when
+  Karma verifies a start and not started when Antigravity withdraws the queue entry on interrupt.
+  Session restart and runtime update wait briefly. If a tell is still queued when the agent stops,
+  history shows unconfirmed until Karma verifies that it started. It may still run after restart.
+  Karma notifies the sending manager on the same Mac after the receiving agent restarts and first
+  becomes idle, if the tell is still unconfirmed. If the receiving agent was renamed while the tell
+  waited, history can still show it as queued and no notice is sent. Check the conversation before
+  resending. A sender on another Mac or a sender who was renamed, replaced or parked can miss the
+  notice. (karm-vvs2, karm-ppoz, karm-od9k, karm-4gy0, karm-9nhi, karm-apvw)
+  Tells containing a built-in slash command arrive as text. (karm-npls, karm-y6ou, karm-fizs, karm-myuw)
+- Antigravity drafts and empty Auto prompts no longer trigger false prompt notices, including
+  when the task panel is clipped. Karma recognises empty Auto input when setting or resuming a
+  goal. (karm-ys5p, karm-t2az, karm-3h43, karm-il4r)
+- Antigravity can continue an active goal after going quiet, and a tell sent together with a
+  goal update no longer leaves the agent in error. (karm-ruch, karm-7g84)
+- Declining an Antigravity approval records an interruption. Escape rejects a file edit request,
+  and a command approval clipped in the agent's terminal still shows as blocking. (karm-wq6n, karm-d9is,
+  karm-u5ph, karm-cscd)
+- Antigravity shows background commands and subagents as activity. Completed turns and model
+  changes settle to their proper state. (karm-t2df, karm-irep, karm-va1c, karm-c4cb, karm-1b1v)
+- After a model change, Karma gives Antigravity a short time to finish opening before deciding
+  whether the agent is ready. A sign-in prompt that stays open still needs attention.
+  (karm-br7z, karm-cvt5)
+- Karma can park Antigravity agents in more states and can distinguish an already active agent
+  from one that needs waking. (karm-173c, karm-c4cb, karm-36w0)
+- When Antigravity reaches its usage allowance, it shows as limited and can show the reset
+  time. Reactivating an agent can show why it stopped, and it can continue after the reset.
+  (karm-wkso, karm-vlm6, karm-qqj5, karm-ue8u, karm-l1n2)
+- Antigravity shows how much room the conversation uses and shortens it at Karma's limits for
+  agents and managers, including when an idle agent is already over its limit. (karm-gej7,
+  karm-z3d3, karm-nil2)
+- Antigravity starts on Carbon at medium effort by default and leaves Orchestrator models out of
+  the model list. (karm-f4cx, karm-jg1h)
+- Usage combines Antigravity readings for the same account, reports verified spending and shows
+  the plan when verified. On a Mac with a managed sign-in, usage limits can appear without a
+  plan label. It prices supported models using published rates. (karm-bmx0, karm-c0wj,
+  karm-hgka, karm-jg1h, karm-17z2)
+
+### Cursor:
+
+- A single tell can steer a running Cursor turn. Karma checks the follow-up box before steering
+  and can still confirm the tell on a clipped screen. (karm-gn4s, karm-kqxf, karm-bhei,
+  karm-j5su)
+- Cursor shortens the conversation to make room at Karma's limits for agents and managers.
+  (karm-ares)
+- Usage reads Cursor billing for personal and team accounts. It keeps the last good reading
+  when the macOS password store (login Keychain) is unavailable or the read times out. The
+  account's Current cycle line shows billed spending. The This month column and All sessions
+  total use costs from recorded conversations, with Cursor estimates marked. (karm-i3ng,
+  karm-nwia, karm-jfbi)
+- Usage estimates per-agent Cursor tokens and list price from its chat store and prices Cursor's
+  own models. (karm-34d9, karm-hgka)
+
+### Docs and skills:
+
+- The manager skill changed.
+  (karm-vufs)
+- Help changed: karma agents, karma audio, karma feedback, karma feedback send, karma usage.
+  (karm-vufs, karm-ynxq)
+
+### Known issues:
+
+- A tell can wake a parked local agent without reaching it. Check the agent's terminal before
+  resending. Wake a parked agent on a linked Mac from that Mac first. (karm-7uep, karm-a0ay)
+- Karma can fail to confirm delivery to a busy Claude Code agent or to Codex while it shortens
+  the conversation to make room, even if the agent got the tell. Check the agent's terminal
+  with `karma agent see NAME` before resending. (karm-o6sv, karm-7llg, karm-fthd)
+- Karma can fail to confirm a tell after it arrives if an identical tell was cleared from the
+  message box in the last hour, the reply to a second Enter was lost, or saved delivery records
+  were unreadable. Check the agent's terminal before resending. (karm-33t7, karm-wyt1, karm-gvhp)
+- A tell Karma could not confirm can stay in the message box and be lost when the agent stops.
+  Check the terminal and `karma crew history --full` before resending. Leave the message box
+  alone if an Enter may already be pending. (karm-n6qn, karm-8pyi, karm-ilnn)
+- A restart or update can discard a notice still in the message box. If an older tell has the same
+  text as one in the box, a restart can send a second Enter or submit a matching draft you
+  typed. Check the agent's terminal before restarting or updating. (karm-01qs, karm-n1bx)
+- A blocking manager menu can hold incoming tells until someone answers it. (karm-mwhm)
+- A Codex goal pause made during a stop can be missed. Check the goal after restarting the
+  agent. (karm-b736)
+- While Codex is starting, a short tell with a blank line before its reply instructions can
+  miss Karma's warning and its protection against automatic recovery. A tell Codex submits
+  later can still show as failed or unconfirmed in history. Check the conversation before
+  resending, even if history says failed. (karm-d9ms)
+- When no model is set in Karma or your personal Codex settings, Karma's Sol choice can
+  override a trusted project's Codex model. Select the project's model explicitly in Karma.
+  (karm-na0w)
+- Pi can end a turn while shortening the conversation to make room and leave the task
+  unfinished. (karm-msry)
+- Karma can fail to confirm delivery when you send `/model` as a tell to Pi, even after the
+  model picker opens. Check the agent's terminal before resending. (karm-ex9a)
+- `karma agent goal clear` refuses for Cursor because Cursor has no native clear action.
+  (karm-vq12)
+- Cursor's instruction check covers the first turn. A missing read of Karma's instructions after
+  a summary can go undetected. (karm-cw5x)
+- Setting a Cursor goal can report failure even when the goal is active. Check the goal before
+  trying again. (karm-44ro)
+- When Cursor cannot prepare a queued tell for the running turn, pressing Enter to steer can
+  stop that turn and try the message in a new turn. The screen can look the same before Enter.
+  Check the agent's terminal before resending. (karm-t59t)
+- A failure in Antigravity's state recording can leave an agent's turn state unknown.
+  (karm-3qxq)
+- Antigravity Auto can block Git, network or Karma commands under its terminal restrictions
+  even when they are allowed, then retry without those restrictions. Remote copy commands
+  can still ask for approval. (karm-xl8m, karm-pf1j)
+- At restart or update, an Antigravity tell that is still waiting can remain unconfirmed and may
+  still run after the agent returns. If the receiving agent was renamed while it waited, history
+  can still show it as queued and the sender can miss the notice. Check the conversation before
+  resending. (karm-vvs2, karm-ppoz, karm-9nhi)
+- On a Mac with a managed Antigravity sign-in, Usage can show the allowance without a plan
+  label. (karm-17z2)
+- On a Mac with an Apple chip, a native install of 0.3.4 or older can stop at the download when
+  updating. Run `curl -fsSL https://karmayogaapp.com/install.sh | sh` from a terminal outside Karma.
+  Macs with an Intel chip and an archive install retry with the `macos-x86_64` archive. (karm-ik49)
+- After a Mac reboots, its sessions can stay down until someone signs in, even when `karma ls`
+  suggests a different step. (karm-gm7c)
+- Heavy builds or tests during a call can leave gaps in the system audio track. (karm-k9va)
+- When call recording is on, microphone use in other apps can start a recording. Karma
+  ignores known dictation and screen recording apps by default. Add apps to `ignoredClients`
+  in `~/.karmayoga/audio/config.json`, or use `allowedClients` to limit which apps trigger
+  recording, then run `karma audio restart`. (karm-4stf)
+- Turning audio on or running repair can leave an already loaded recorder on an older version.
+  (karm-mri0)
+- After choosing a new meeting transcription model in settings, run `karma audio repair` to
+  download it before the next call. (karm-a88b)
+- A slow cleanup scan can show zero or incomplete sizes and miss large build folders. Low disk
+  notices can reach several managers at once. (karm-hof9, karm-y26n, karm-mqku, karm-ubm7)
+
 ## 0.5.1
 
 - `karma update` on a Mac with Karma Yoga.app installed no longer exits with "Karma Yoga.app was not
