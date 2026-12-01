@@ -1,6 +1,6 @@
 # Karma Yoga CLI
 
-Karma Yoga CLI runs a fleet of Claude Code, Codex and Pi agents in your terminal. You talk to one manager agent. It hands the work to the other agents, has it built and reviewed, and reports back. Sessions keep going when you close the window, and agents keep their conversations across restarts.
+Karma Yoga CLI runs a fleet of Claude Code, Codex, Pi, Cursor and Antigravity agents in your terminal. You talk to one manager agent. It hands the work to the other agents, has it built and reviewed, and reports back. Sessions keep going when you close the window, and agents keep their conversations across restarts.
 
 ![Karma Yoga session: manager pane on the left, agents on the right](docs/demo.gif)
 
@@ -24,7 +24,7 @@ Check that it installed with `karma --version`.
 Each [release](https://github.com/karmayogasoftware/karmayoga/releases) has an archive for each platform and a SHASUMS256.txt. This works on macOS (arm64 and x86_64) and Linux (x86_64 and aarch64).
 
 ```sh
-v=$(curl -fsSL https://get.getkarmayoga.com/latest)
+v=$(curl -fsSL https://get.karmayogaapp.com/latest)
 os=$(uname -s | tr A-Z a-z); [ "$os" = darwin ] && os=macos
 a=karma-$v-$os-$(uname -m).tar.gz
 curl -fLO https://github.com/karmayogasoftware/karmayoga/releases/download/v$v/$a
@@ -40,7 +40,7 @@ Make sure `~/.local/bin` is on your PATH.
 
 ## Quick start
 
-You need at least one of Claude Code, Codex or Pi, on your own account. If you already use one, `karma doctor` checks it. Otherwise install one and sign in. Use `codex` or `pi` in place of `claude`, and install more than one so each agent can run on the tool that suits its part.
+You need at least one of Claude Code, Codex, Pi, Cursor or Antigravity, on your own account. If you already use one, `karma doctor` checks it. Otherwise install one and sign in. Use `codex`, `pi`, `cursor` or `antigravity` in place of `claude`, and install more than one so each agent can run on the tool that suits its part.
 
 ```sh
 karma tools install claude
@@ -72,7 +72,7 @@ Press Ctrl-\ to detach, or close the terminal, and the work keeps going. `karma 
 ## FAQ
 
 **What accounts do I need?**
-At least one of Claude Code, Codex or Pi, signed in on your own account. A subscription, API billing or a provider such as Bedrock or Vertex all work, and Karma Yoga CLI adds no cost. Pi needs Node.js 22.19 or newer and npm.
+At least one of Claude Code, Codex, Pi, Cursor or Antigravity, signed in on your own account. A subscription, API billing or a provider such as Bedrock or Vertex all work, and Karma Yoga CLI adds no cost. Pi needs Node.js 22.19 or newer and npm. Antigravity signs in with your Google account.
 
 **Does it run on Linux and Windows?**
 It runs on macOS (arm64 and x86_64) and on Linux (x86_64 and aarch64). On Windows it runs inside WSL2.
@@ -84,7 +84,7 @@ Run `karma update`. Once every session is stopped, `karma uninstall` removes it.
 Never your code, prompts or conversations, apart from the lines of an unrecognized tool prompt in a crash report. Analytics and crash reports are on by default, and `karma settings set telemetry false` turns them off.
 
 **Where does it keep its files?**
-In `~/.karmayoga`. The conversations stay where Claude Code, Codex and Pi keep them. `karma delete NAME` deletes a stopped session for good and never touches your project folder.
+In `~/.karmayoga`. Claude Code, Codex and Pi conversations stay where those tools keep them, and Cursor and Antigravity agents keep theirs there. `karma delete NAME` deletes a stopped session for good and never touches your project folder.
 
 ## Contact
 
