@@ -40,7 +40,7 @@ Make sure `~/.local/bin` is on your PATH.
 
 ## Quick start
 
-You need at least one of Claude Code, Codex, Pi, Cursor or Antigravity, on your own account. If you already use one, `karma doctor` checks it. Otherwise install one and sign in. Use `codex`, `pi`, `cursor` or `antigravity` in place of `claude`, and install more than one so each agent can run on the tool that suits its part.
+You need at least one of Claude Code, Codex, Pi, Cursor or Antigravity, on your own account. If you already use one, `karma doctor` checks it. Karma Yoga CLI keeps its own Antigravity sign in, so run `karma tools login antigravity` even if you use Antigravity already. Otherwise install one and sign in. Use `codex`, `cursor` or `antigravity` in place of `claude`. For Pi, run `karma tools install pi`, then open Pi and type `/login`. Install more than one so each agent can run on the tool that suits its part.
 
 ```sh
 karma tools install claude
