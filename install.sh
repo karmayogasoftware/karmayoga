@@ -1,6 +1,180 @@
 #!/bin/sh
 set -eu
+analytics_config_enabled() (
+    # A failed lookup only proves absence if its existing parent can be searched.
+    parent=$1
+    while [ ! -e "$parent" ] && [ ! -L "$parent" ]; do
+        parent=$(dirname "$parent") || exit 1
+    done
+    [ -d "$parent" ] && [ -x "$parent" ] || exit 1
+    config=$1/config.toml
+    [ -e "$config" ] || [ -L "$config" ] || exit 0
+    [ -f "$config" ] && [ -r "$config" ] || exit 1
+
+    reader=$dest/karma
+    if [ ! -f "$reader" ] || [ ! -x "$reader" ]; then
+        reader=$(command -v karma) || exit 1
+    fi
+    # The CLI can migrate its home on startup. Give the settings reader only a private copy.
+    umask 077
+    settings_home=$(mktemp -d) || exit 1
+    trap 'rm -rf "$settings_home"' EXIT
+    cat "$config" > "$settings_home/config.toml" || exit 1
+    enabled=$(KARMA_HOME="$settings_home" KARMA_SUPERVISOR_CTL=/bin/false "$reader" --json settings get telemetry) || exit 1
+    [ "$enabled" = true ]
+)
+analytics_hash_device() {
+    # Match karmayoga_analytics: normalize a UUID, then hash its app-scoped representation.
+    uuid=$(printf '%s\n' "$1" | awk '
+        { raw = raw (NR == 1 ? "" : "\n") $0 }
+        END {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", raw)
+            if (raw ~ /^urn:uuid:/) {
+                if (length(raw) != 45) exit 1
+                raw = substr(raw, 10)
+            } else if (raw ~ /^\{.*\}$/) {
+                if (length(raw) != 38) exit 1
+                raw = substr(raw, 2, 36)
+            }
+            if (length(raw) == 36 && substr(raw, 9, 1) == "-" && substr(raw, 14, 1) == "-" &&
+                substr(raw, 19, 1) == "-" && substr(raw, 24, 1) == "-") gsub(/-/, "", raw)
+            if (length(raw) != 32 || raw ~ /[^0-9a-fA-F]/) exit 1
+            raw = toupper(raw)
+            printf "%s-%s-%s-%s-%s", substr(raw, 1, 8), substr(raw, 9, 4), substr(raw, 13, 4), substr(raw, 17, 4), substr(raw, 21)
+        }') || return 1
+    if command -v sha256sum >/dev/null 2>&1; then
+        set -- sha256sum
+    elif command -v shasum >/dev/null 2>&1; then
+        set -- shasum -a 256
+    else
+        return 1
+    fi
+    hashed=$(printf 'com.karmayoga.api/device/v1\ncom.karmayoga.karma\n%s' "$uuid" | "$@") || return 1
+    printf '%s' "${hashed%% *}"
+}
+analytics_valid_device() {
+    [ "${#1}" = 64 ] || return 1
+    case "$1" in *[!0-9a-f]*) return 1 ;; esac
+}
+analytics_saved_device() {
+    [ -f "$1" ] || return 1
+    size=$(wc -c < "$1") || return 1
+    [ "$size" -eq 64 ] || return 1
+    saved=$(cat "$1") || return 1
+    analytics_valid_device "$saved" || return 1
+    printf '%s' "$saved"
+}
+analytics_store_device() (
+    umask 077
+    [ ! -L "$1" ] && mkdir -p "$1" || exit 1
+    chmod 700 "$1" || :
+    file=$1/device
+    lock_tool=
+    if command -v flock >/dev/null 2>&1; then
+        lock_tool=flock
+    elif command -v perl >/dev/null 2>&1; then
+        lock_tool=perl
+    fi
+    if [ -n "$lock_tool" ]; then
+        lock=$1/.device-write.lock
+        [ ! -L "$lock" ] || exit 1
+        # Keep the inode in place so waiting and future writers share the same kernel lock.
+        exec 9<>"$lock"
+        case "$lock_tool" in
+            flock) flock -w 1 9 || exit 1 ;;
+            perl) perl -e 'alarm 1; flock STDIN, 2 or exit 1' <&9 || exit 1 ;;
+        esac
+    fi
+    staged=
+    trap '[ -z "$staged" ] || rm -f "$staged"' EXIT
+    saved=$(analytics_saved_device "$file") || saved=
+    if [ -n "$saved" ] && { [ -z "$2" ] || [ "$saved" = "$2" ]; }; then
+        [ -L "$file" ] || chmod 600 "$file" || :
+        printf '%s' "$saved"
+        exit 0
+    fi
+
+    id=$2
+    if [ -z "$id" ]; then
+        if [ -r /proc/sys/kernel/random/uuid ]; then
+            random_uuid=$(cat /proc/sys/kernel/random/uuid) || random_uuid=
+        else
+            random_uuid=$(uuidgen) || random_uuid=
+        fi
+        id=$(analytics_hash_device "$random_uuid") || id=
+        if ! analytics_valid_device "$id"; then
+            id=$(od -An -v -N 32 -tx1 /dev/urandom | tr -d '[:space:]')
+        fi
+    fi
+    analytics_valid_device "$id" && [ ! -d "$file" ] || exit 1
+    staged=$(mktemp "$1/.device.XXXXXX") || exit 1
+    printf '%s' "$id" > "$staged" || exit 1
+    if [ -z "$2" ] && [ ! -e "$file" ] && [ ! -L "$file" ]; then
+        # Older Karma binaries may still rename their own fallback over ours during first use.
+        ln "$staged" "$file" || :
+    elif [ -n "$2" ] || { [ -n "$lock_tool" ] && ! analytics_saved_device "$file" >/dev/null; }; then
+        mv -f "$staged" "$file" || exit 1
+        staged=
+    fi
+    analytics_saved_device "$file"
+)
+analytics_device() {
+    case "$1" in
+        Darwin)
+            raw=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice |
+                sed -n 's/.*"IOPlatformUUID" = "\([^"]*\)".*/\1/p' | head -n 1) ;;
+        Linux) raw=$(cat /etc/machine-id) || raw= ;;
+        *) raw= ;;
+    esac
+    if id=$(analytics_hash_device "$raw") && analytics_valid_device "$id"; then
+        analytics_store_device "$2" "$id" >/dev/null || :
+        printf '%s' "$id"
+    else
+        analytics_store_device "$2" ''
+    fi
+}
+analytics() {
+    [ "${DO_NOT_TRACK:-}" != 1 ] && [ -z "${KARMA_SESSION_ID:-}$suffix" ] &&
+        [ -z "${KARMA_SUPERVISOR_CTL+x}" ] || return 0
+    (
+        export LC_ALL=C
+        trap '' HUP
+        # Custom release sources are commonly test fixtures. Tests can only send to loopback.
+        set -- "$1" "$2" "${KARMA_INSTALL_ANALYTICS_PORT:-}"
+        endpoint=https://analytics-api.karmayogasoftware.com/v1/step
+        if [ -n "$3" ]; then
+            case "$3" in *[!0-9]*) exit 0 ;; esac
+            endpoint=http://127.0.0.1:$3/v1/step
+        elif [ -n "${KARMA_RELEASE_URL:-}" ]; then
+            exit 0
+        fi
+        root=${KARMA_HOME-"$HOME/.karmayoga/karma"}
+        root=${root:-.}
+        case "$root" in /*) ;; *) root=./$root ;; esac
+        analytics_config_enabled "$root" || exit 0
+        system=$(uname -s) || system=
+        case "$system" in Darwin) family=macOS ;; Linux) family=Linux ;; *) family=Other ;; esac
+        case "$(uname -m)" in
+            x86_64|amd64) machine=x86_64 ;;
+            aarch64|arm64) machine=arm64 ;;
+            *) machine=other ;;
+        esac
+        id=$(analytics_device "$system" "$root/analytics") || exit 0
+        release=${version:-unknown}
+        case "$release" in [!a-zA-Z0-9]*|*[!a-zA-Z0-9.-]*) release=unknown ;; esac
+        [ "${#release}" -le 64 ] || release=unknown
+        data=$(printf '{"app":"com.karmayoga.karma","device":"%s","app_version":"%s","os_version":"%s %s","step":"install","outcome":"%s","detail":"%s"}' \
+            "$id" "$release" "$family" "$machine" "$1" "$2")
+        if [ -n "$3" ]; then
+            set -- --noproxy '*'
+        else
+            set --
+        fi
+        curl -q -fsS --max-time 2 "$@" -H 'Content-Type: application/json' --data "$data" "$endpoint" || :
+    ) </dev/null >/dev/null 2>&1 &
+}
 fail() {
+    analytics install_failed "$2"
     [ -n "$n" ] || { printf '%s✗%s %s\n' "$red" "$reset" "$1" >&2; exit 1; }
     stop; show "${red}✗${reset}" "$1"; exit 1
 }
@@ -117,12 +291,14 @@ fetch() {
 }
 base=${KARMA_RELEASE_URL:-$releases}
 dest=${KARMA_INSTALL_DIR:-$HOME/.local/bin}
-work=$(mktemp -d)
+version=
+analytics 'done' started
+work=$(mktemp -d) || { analytics install_failed workspace_unavailable; exit 1; }
 trap 'stop; rm -rf "$work"' EXIT
-trap 'exit 1' HUP INT TERM
-curl -fsL "$base/latest" -o "$work/latest" || fail 'Could not reach the Karma Yoga CLI releases. Check your internet connection, then try again.'
-version=$(cat "$work/latest")
-case "$version" in ''|.*|*[!a-zA-Z0-9.-]*) fail 'The Karma Yoga CLI release version is invalid.' ;; esac
+trap 'analytics install_failed interrupted; exit 1' HUP INT TERM
+curl -fsL "$base/latest" -o "$work/latest" || fail 'Could not reach the Karma Yoga CLI releases. Check your internet connection, then try again.' latest_unreachable
+version=$(cat "$work/latest") || fail 'The Karma Yoga CLI release version is invalid.' invalid_version
+case "$version" in ''|.*|*[!a-zA-Z0-9.-]*) fail 'The Karma Yoga CLI release version is invalid.' invalid_version ;; esac
 first='' total=5 doing='Updating to' finished=Updated
 [ -e "$dest/karma" ] || first=1 total=4 doing=Installing finished=Installed
 printf '%s◆%s  %sKarma Yoga CLI%s\n   %s%s %s%s\n\n' "$orange" "$reset" "$bold" "$reset" "$dim" "$doing" "$version" "$reset"
@@ -135,7 +311,7 @@ case "$(uname -s)" in
         case "$(uname -m)" in
             arm64) arch=arm64 about='macOS · Apple Silicon' ;;
             x86_64) arch=x86_64 about='macOS · Intel' ;;
-            *) fail 'Karma Yoga CLI supports macOS on arm64 and x86_64.' ;;
+            *) fail 'Karma Yoga CLI supports macOS on arm64 and x86_64.' unsupported_arch ;;
         esac
         ;;
     Linux)
@@ -144,37 +320,41 @@ case "$(uname -s)" in
         case "$(uname -m)" in
             x86_64|amd64) arch=x86_64 ;;
             aarch64|arm64) arch=aarch64 ;;
-            *) fail 'Karma Yoga CLI supports Linux on x86_64 and aarch64.' ;;
+            *) fail 'Karma Yoga CLI supports Linux on x86_64 and aarch64.' unsupported_arch ;;
         esac
         about="Linux · $arch" ;;
-    MINGW*|MSYS*|CYGWIN*) fail 'On Windows, install Karma Yoga CLI inside WSL2 using the Linux installer.' ;;
-    *) fail 'Karma Yoga CLI supports macOS and Linux. On Windows, install it inside WSL2.' ;;
+    MINGW*|MSYS*|CYGWIN*) fail 'On Windows, install Karma Yoga CLI inside WSL2 using the Linux installer.' unsupported_os ;;
+    *) fail 'Karma Yoga CLI supports macOS and Linux. On Windows, install it inside WSL2.' unsupported_os ;;
 esac
-[ "$releases" != https://dev.karmayogaapp.com ] || [ "$platform" = macos ] || fail 'Karma Yoga CLI dev builds are available on macOS only.'
+[ "$releases" != https://dev.karmayogaapp.com ] || [ "$platform" = macos ] || fail 'Karma Yoga CLI dev builds are available on macOS only.' unsupported_os
+analytics 'done' platform_detected
 tick "$about"
 begin 2 'Download release' progress
 name="karma-$version-$platform-$arch$suffix.tar.gz"
 if ! fetch "$name"; then
-    [ "$platform" = macos ] && [ "$arch" != universal ] || fail 'Could not download Karma Yoga CLI.'
+    [ "$platform" = macos ] && [ "$arch" != universal ] || fail 'Could not download Karma Yoga CLI.' download_failed
     # Older releases have only a universal archive.
     name="karma-$version-macos-universal$suffix.tar.gz"
-    fetch "$name" || fail 'Could not download Karma Yoga CLI.'
+    fetch "$name" || fail 'Could not download Karma Yoga CLI.' download_failed
 fi
+analytics 'done' downloaded
 tick "$(megabytes "$(size "$work/archive")") MB"
 begin 3 'Verify download'
-curl -fsL "$base/$version/$name.sha256" -o "$work/checksum" || fail 'Could not download the Karma Yoga CLI checksum.'
-read -r digest filename rest < "$work/checksum" || fail 'The Karma Yoga CLI checksum is invalid.'
-[ "$filename" = "$name" ] && [ -z "$rest" ] && [ "${#digest}" = 64 ] || fail 'The Karma Yoga CLI checksum is invalid.'
-case "$digest" in *[!a-fA-F0-9]*) fail 'The Karma Yoga CLI checksum is invalid.' ;; esac
+curl -fsL "$base/$version/$name.sha256" -o "$work/checksum" || fail 'Could not download the Karma Yoga CLI checksum.' checksum_unavailable
+read -r digest filename rest < "$work/checksum" || fail 'The Karma Yoga CLI checksum is invalid.' checksum_invalid
+[ "$filename" = "$name" ] && [ -z "$rest" ] && [ "${#digest}" = 64 ] || fail 'The Karma Yoga CLI checksum is invalid.' checksum_invalid
+case "$digest" in *[!a-fA-F0-9]*) fail 'The Karma Yoga CLI checksum is invalid.' checksum_invalid ;; esac
 if command -v sha256sum >/dev/null 2>&1; then
-    actual=$(sha256sum "$work/archive")
+    actual=$(sha256sum "$work/archive") || fail 'Could not verify the Karma Yoga CLI checksum.' checksum_failed
 else
-    actual=$(shasum -a 256 "$work/archive")
+    actual=$(shasum -a 256 "$work/archive") || fail 'Could not verify the Karma Yoga CLI checksum.' checksum_failed
 fi
-[ "${actual%% *}" = "$digest" ] || fail 'The Karma Yoga CLI download failed its checksum check. Run the installer again. If it happens again, contact hello@karmayogaapp.com.'
-[ "$("$tar" -tzf "$work/archive" 2>/dev/null)" = karma ] || fail 'The Karma Yoga CLI release archive is invalid.'
-"$tar" -xzf "$work/archive" -C "$work" 2>/dev/null || fail 'Could not extract Karma Yoga CLI.'
-[ -f "$work/karma" ] && [ ! -L "$work/karma" ] || fail 'The Karma Yoga CLI release binary is invalid.'
+[ "${actual%% *}" = "$digest" ] || fail 'The Karma Yoga CLI download failed its checksum check. Run the installer again. If it happens again, contact hello@karmayogaapp.com.' checksum_failed
+analytics 'done' checksum_verified
+[ "$("$tar" -tzf "$work/archive" 2>/dev/null)" = karma ] || fail 'The Karma Yoga CLI release archive is invalid.' archive_invalid
+"$tar" -xzf "$work/archive" -C "$work" 2>/dev/null || fail 'Could not extract Karma Yoga CLI.' extract_failed
+[ -f "$work/karma" ] && [ ! -L "$work/karma" ] || fail 'The Karma Yoga CLI release binary is invalid.' binary_invalid
+analytics 'done' extracted
 tick ''
 shown=$dest
 physical_home=$(cd "$HOME" 2>/dev/null && pwd -P) || physical_home=$HOME
@@ -186,15 +366,22 @@ done
 detail="$shown/karma" after='Restart sessions'
 [ -n "$first" ] || boundary='Restarting [0-9][0-9]* sessions*'
 begin 4 'Install executable' restarting
-[ ! -d "$dest/karma" ] || fail 'The Karma Yoga CLI install path is a directory.'
+[ ! -d "$dest/karma" ] || fail 'The Karma Yoga CLI install path is a directory.' install_path_is_directory
 if ! KARMA_INSTALL_NOTICE_FD=3 "$work/karma" update --install "$dest/karma" --json 3>&1 > "$work/out" 2> "$work/err"; then
     stop
     # karma's error as it gave it, unwrapped from its JSON, after a sentence naming the product.
     error=$(tail -n 1 "$work/err" | sed 's/^{"error":"\(.*\)"}$/\1/; s/\\"/"/g; s/\\\\/\\/g; s/\.$//')
-    case "$error" in *'Karma Yoga CLI'*) fail "$error." ;; esac
-    if [ "$n" = 4 ]; then fail "Karma Yoga CLI could not finish the installation. $error."; fi
-    fail "Karma Yoga CLI was installed, but restarting its sessions failed. $error."
+    reason=restart_failed
+    if [ "$n" = 4 ]; then
+        reason=install_failed
+        if [ -d "$dest" ] && [ ! -w "$dest" ]; then reason=install_dir_not_writable; fi
+        case "$error" in *'Permission denied'*|*'Read-only file system'*) reason=install_dir_not_writable ;; esac
+    fi
+    case "$error" in *'Karma Yoga CLI'*) fail "$error." "$reason" ;; esac
+    if [ "$n" = 4 ]; then fail "Karma Yoga CLI could not finish the installation. $error." "$reason"; fi
+    fail "Karma Yoga CLI was installed, but restarting its sessions failed. $error." "$reason"
 fi
+analytics 'done' installed
 stop
 installed_dir=$dest
 case "$installed_dir" in /*) ;; *) installed_dir=$(pwd -P)/$installed_dir ;; esac
@@ -259,15 +446,18 @@ if [ -n "$path" ]; then
         end=; [ ! -s "$rc" ] || [ -z "$(tail -c 1 "$rc")" ] || end='\n'
         printf '%b%s\n' "$end" "$line" 2>/dev/null >> "$rc" && added=1; }; }; then
         case "$rc" in "$HOME"/*) rc="~${rc#"$HOME"}" ;; esac
-        printf 'Added %s to your PATH in %s, so new terminals find karma.\n' "$shown" "$rc"
         if [ -n "$added" ]; then
-            case "$rc" in *[!A-Za-z0-9_./~+-]*)
-                source_rc=$(printf '%s\n' "$rc" | sed 's/[\\$`"]/\\&/g')
-                case "$rc" in \~|\~/*) source_rc="\$HOME${source_rc#\~}" ;; esac
-                rc="\"$source_rc\"" ;;
-            esac
-            init="source $rc, then $init"
+            printf 'Added %s to your PATH in %s, so new terminals find karma.\n' "$shown" "$rc"
+        else
+            printf '%s already adds %s to your PATH, so new terminals find karma.\n' "$rc" "$shown"
         fi
+        # This shell's PATH does not have the directory either way.
+        case "$rc" in *[!A-Za-z0-9_./~+-]*)
+            source_rc=$(printf '%s\n' "$rc" | sed 's/[\\$`"]/\\&/g')
+            case "$rc" in \~|\~/*) source_rc="\$HOME${source_rc#\~}" ;; esac
+            rc="\"$source_rc\"" ;;
+        esac
+        init="source $rc, then $init"
     else
         printf 'Add %s%s%s to your shell profile.\n' "$bold" "$line" "$reset"
         # Without a PATH line, run karma by its path, quoted when the path needs it.
